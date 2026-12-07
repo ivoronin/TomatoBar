@@ -6,51 +6,129 @@ extension KeyboardShortcuts.Name {
     static let startStopTimer = Self("startStopTimer")
 }
 
+private struct LiquidGlassPanel: ViewModifier {
+    var cornerRadius: CGFloat = 14
+    var interactive = false
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            if interactive {
+                content.glassEffect(.regular.interactive(), in: .rect(cornerRadius: cornerRadius))
+            } else {
+                content.glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+            }
+        } else {
+            content
+                .background(Color(NSColor.controlBackgroundColor).opacity(0.86))
+                .cornerRadius(cornerRadius)
+        }
+    }
+}
+
+private extension View {
+    func liquidGlassPanel(cornerRadius: CGFloat = 14, interactive: Bool = false) -> some View {
+        modifier(LiquidGlassPanel(cornerRadius: cornerRadius, interactive: interactive))
+    }
+}
+
+private extension Binding where Value == Int {
+    func clamped(to range: ClosedRange<Int>) -> Binding<Int> {
+        Binding {
+            wrappedValue
+        } set: { newValue in
+            wrappedValue = Swift.min(Swift.max(newValue, range.lowerBound), range.upperBound)
+        }
+    }
+}
+
+private func aboutPanelIcon() -> NSImage {
+    guard
+        let iconURL = Bundle.main.url(forResource: "tomatobar", withExtension: "icns"),
+        let icon = NSImage(contentsOf: iconURL)
+    else {
+        return NSImage()
+    }
+
+    icon.size = NSSize(width: 64, height: 64)
+    return icon
+}
+
+private struct NumericStepperRow: View {
+    let title: String
+    let suffix: String?
+    let range: ClosedRange<Int>
+    @Binding var value: Int
+
+    private var formatter: NumberFormatter {
+        let formatter = NumberFormatter()
+        formatter.allowsFloats = false
+        formatter.minimum = NSNumber(value: range.lowerBound)
+        formatter.maximum = NSNumber(value: range.upperBound)
+        formatter.numberStyle = .none
+        return formatter
+    }
+
+    private var validatedValue: Binding<Int> {
+        $value.clamped(to: range)
+    }
+
+    var body: some View {
+        Stepper(value: validatedValue, in: range) {
+            HStack {
+                Text(title)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 3) {
+                    TextField("", value: validatedValue, formatter: formatter)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body).monospacedDigit())
+                        .frame(width: 32)
+                    if let suffix {
+                        Text(suffix)
+                    }
+                }
+                .accessibilityLabel(title)
+            }
+        }
+    }
+}
+
 private struct IntervalsView: View {
     @EnvironmentObject var timer: TBTimer
     private var minStr = NSLocalizedString("IntervalsView.min", comment: "min")
+    private var minSuffix: String {
+        String.localizedStringWithFormat(minStr, 0).replacingOccurrences(of: "0", with: "").trimmingCharacters(in: .whitespaces)
+    }
 
     var body: some View {
-        VStack {
-            Stepper(value: $timer.workIntervalLength, in: 1 ... 60) {
-                HStack {
-                    Text(NSLocalizedString("IntervalsView.workIntervalLength.label",
-                                           comment: "Work interval label"))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(String.localizedStringWithFormat(minStr, timer.workIntervalLength))
-                }
-            }
-            Stepper(value: $timer.shortRestIntervalLength, in: 1 ... 60) {
-                HStack {
-                    Text(NSLocalizedString("IntervalsView.shortRestIntervalLength.label",
-                                           comment: "Short rest interval label"))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(String.localizedStringWithFormat(minStr, timer.shortRestIntervalLength))
-                }
-            }
-            Stepper(value: $timer.longRestIntervalLength, in: 1 ... 60) {
-                HStack {
-                    Text(NSLocalizedString("IntervalsView.longRestIntervalLength.label",
-                                           comment: "Long rest interval label"))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(String.localizedStringWithFormat(minStr, timer.longRestIntervalLength))
-                }
-            }
+        VStack(spacing: 8) {
+            NumericStepperRow(title: NSLocalizedString("IntervalsView.workIntervalLength.label",
+                                                       comment: "Work interval label"),
+                              suffix: minSuffix,
+                              range: 1 ... 60,
+                              value: $timer.workIntervalLength)
+            NumericStepperRow(title: NSLocalizedString("IntervalsView.shortRestIntervalLength.label",
+                                                       comment: "Short rest interval label"),
+                              suffix: minSuffix,
+                              range: 1 ... 60,
+                              value: $timer.shortRestIntervalLength)
+            NumericStepperRow(title: NSLocalizedString("IntervalsView.longRestIntervalLength.label",
+                                                       comment: "Long rest interval label"),
+                              suffix: minSuffix,
+                              range: 1 ... 60,
+                              value: $timer.longRestIntervalLength)
             .help(NSLocalizedString("IntervalsView.longRestIntervalLength.help",
                                     comment: "Long rest interval hint"))
-            Stepper(value: $timer.workIntervalsInSet, in: 1 ... 10) {
-                HStack {
-                    Text(NSLocalizedString("IntervalsView.workIntervalsInSet.label",
-                                           comment: "Work intervals in a set label"))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("\(timer.workIntervalsInSet)")
-                }
-            }
+            NumericStepperRow(title: NSLocalizedString("IntervalsView.workIntervalsInSet.label",
+                                                       comment: "Work intervals in a set label"),
+                              suffix: nil,
+                              range: 1 ... 10,
+                              value: $timer.workIntervalsInSet)
             .help(NSLocalizedString("IntervalsView.workIntervalsInSet.help",
                                     comment: "Work intervals in set hint"))
-            Spacer().frame(minHeight: 0)
         }
-        .padding(4)
+        .padding(10)
+        .frame(maxHeight: .infinity, alignment: .center)
     }
 }
 
@@ -59,7 +137,7 @@ private struct SettingsView: View {
     @ObservedObject private var launchAtLogin = LaunchAtLogin.observable
 
     var body: some View {
-        VStack {
+        VStack(spacing: 8) {
             KeyboardShortcuts.Recorder(for: .startStopTimer) {
                 Text(NSLocalizedString("SettingsView.shortcut.label",
                                        comment: "Shortcut label"))
@@ -83,9 +161,9 @@ private struct SettingsView: View {
                                        comment: "Launch at login label"))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }.toggleStyle(.switch)
-            Spacer().frame(minHeight: 0)
         }
-        .padding(4)
+        .padding(10)
+        .frame(maxHeight: .infinity, alignment: .center)
     }
 }
 
@@ -110,7 +188,7 @@ private struct SoundsView: View {
     ]
 
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 4) {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
             Text(NSLocalizedString("SoundsView.isWindupEnabled.label",
                                    comment: "Windup label"))
             VolumeSlider(volume: $player.windupVolume)
@@ -120,25 +198,80 @@ private struct SoundsView: View {
             Text(NSLocalizedString("SoundsView.isTickingEnabled.label",
                                    comment: "Ticking label"))
             VolumeSlider(volume: $player.tickingVolume)
-        }.padding(4)
-        Spacer().frame(minHeight: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 18)
+        .frame(maxHeight: .infinity, alignment: .center)
     }
 }
 
-private enum ChildView {
+private enum ChildView: CaseIterable {
     case intervals, settings, sounds
+
+    var title: String {
+        switch self {
+        case .intervals:
+            NSLocalizedString("TBPopoverView.intervals.label", comment: "Intervals label")
+        case .settings:
+            NSLocalizedString("TBPopoverView.settings.label", comment: "Settings label")
+        case .sounds:
+            NSLocalizedString("TBPopoverView.sounds.label", comment: "Sounds label")
+        }
+    }
+}
+
+private struct PopoverTabPicker: View {
+    @Binding var selection: ChildView
+
+    var body: some View {
+        styledPicker
+            .labelsHidden()
+            .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private var styledPicker: some View {
+#if compiler(>=6.4)
+        if #available(macOS 27.0, *) {
+            picker.pickerStyle(.tabs)
+                .controlSize(.large)
+        } else {
+            picker.pickerStyle(.segmented)
+        }
+#else
+        picker.pickerStyle(.segmented)
+#endif
+    }
+
+    private var picker: some View {
+        Picker("", selection: $selection) {
+            ForEach(ChildView.allCases, id: \.self) { tab in
+                Text(tab.title).tag(tab)
+            }
+        }
+    }
 }
 
 struct TBPopoverView: View {
-    @ObservedObject var timer = TBTimer()
+    @ObservedObject var timer: TBTimer
     @State private var buttonHovered = false
     @State private var activeChildView = ChildView.intervals
 
     private var startLabel = NSLocalizedString("TBPopoverView.start.label", comment: "Start label")
     private var stopLabel = NSLocalizedString("TBPopoverView.stop.label", comment: "Stop label")
 
+    private var tabSelection: Binding<ChildView> {
+        Binding {
+            activeChildView
+        } set: { tab in
+            guard tab != activeChildView else { return }
+            TBStatusItem.shared.endPopoverTextEditing()
+            activeChildView = tab
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             Button {
                 timer.startStop()
                 TBStatusItem.shared.closePopover(nil)
@@ -146,12 +279,6 @@ struct TBPopoverView: View {
                 Text(timer.timer != nil ?
                      (buttonHovered ? stopLabel : timer.timeLeftString) :
                         startLabel)
-                    /*
-                      When appearance is set to "Dark" and accent color is set to "Graphite"
-                      "defaultAction" button label's color is set to the same color as the
-                      button, making the button look blank. #24
-                     */
-                    .foregroundColor(Color.white)
                     .font(.system(.body).monospacedDigit())
                     .frame(maxWidth: .infinity)
             }
@@ -159,54 +286,57 @@ struct TBPopoverView: View {
                 buttonHovered = over
             }
             .controlSize(.large)
+            .modifier(PrimaryActionButton())
             .keyboardShortcut(.defaultAction)
 
-            Picker("", selection: $activeChildView) {
-                Text(NSLocalizedString("TBPopoverView.intervals.label",
-                                       comment: "Intervals label")).tag(ChildView.intervals)
-                Text(NSLocalizedString("TBPopoverView.settings.label",
-                                       comment: "Settings label")).tag(ChildView.settings)
-                Text(NSLocalizedString("TBPopoverView.sounds.label",
-                                       comment: "Sounds label")).tag(ChildView.sounds)
-            }
-            .labelsHidden()
-            .frame(maxWidth: .infinity)
-            .pickerStyle(.segmented)
+            PopoverTabPicker(selection: tabSelection)
 
-            GroupBox {
-                switch activeChildView {
-                case .intervals:
-                    IntervalsView().environmentObject(timer)
-                case .settings:
-                    SettingsView().environmentObject(timer)
-                case .sounds:
-                    SoundsView().environmentObject(timer.player)
+            ZStack {
+                ForEach(ChildView.allCases, id: \.self) { tab in
+                    let isSelected = activeChildView == tab
+                    pane(for: tab)
+                        .opacity(isSelected ? 1 : 0)
+                        .allowsHitTesting(isSelected)
+                        .accessibilityHidden(!isSelected)
+                        .disabled(!isSelected)
                 }
             }
+            .frame(height: 150)
+            .liquidGlassPanel()
+            .animation(nil, value: activeChildView)
 
-            Group {
+            VStack(spacing: 2) {
                 Button {
                     NSApp.activate(ignoringOtherApps: true)
-                    NSApp.orderFrontStandardAboutPanel()
+                    NSApp.orderFrontStandardAboutPanel(options: [
+                        .applicationIcon: aboutPanelIcon()
+                    ])
                 } label: {
-                    Text(NSLocalizedString("TBPopoverView.about.label",
-                                           comment: "About label"))
+                    Label(NSLocalizedString("TBPopoverView.about.label",
+                                            comment: "About label"),
+                          systemImage: "info.circle")
                     Spacer()
-                    Text("⌘ A").foregroundColor(Color.gray)
+                    Text("⌘ A").foregroundColor(.gray)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut("a")
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
                 Button {
                     NSApplication.shared.terminate(self)
                 } label: {
-                    Text(NSLocalizedString("TBPopoverView.quit.label",
-                                           comment: "Quit label"))
+                    Label(NSLocalizedString("TBPopoverView.quit.label",
+                                            comment: "Quit label"),
+                          systemImage: "power")
                     Spacer()
-                    Text("⌘ Q").foregroundColor(Color.gray)
+                    Text("⌘ Q").foregroundColor(.gray)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut("q")
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
             }
+            .liquidGlassPanel(cornerRadius: 12, interactive: true)
         }
         #if DEBUG
             /*
@@ -224,7 +354,33 @@ struct TBPopoverView: View {
         #endif
             /* Use values from GeometryReader */
 //            .frame(width: 240, height: 276)
+            .frame(height: 308)
             .padding(12)
+    }
+
+    @ViewBuilder
+    private func pane(for tab: ChildView) -> some View {
+        switch tab {
+        case .intervals:
+            IntervalsView().environmentObject(timer)
+        case .settings:
+            SettingsView().environmentObject(timer)
+        case .sounds:
+            SoundsView().environmentObject(timer.player)
+        }
+    }
+}
+
+private struct PrimaryActionButton: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.buttonStyle(.glassProminent)
+        } else if #available(macOS 12.0, *) {
+            content.buttonStyle(.borderedProminent)
+        } else {
+            content.buttonStyle(DefaultButtonStyle())
+        }
     }
 }
 

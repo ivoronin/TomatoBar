@@ -21,6 +21,7 @@ class TBTimer: ObservableObject {
     @Published var timeLeftString: String = ""
     @Published var timer: DispatchSourceTimer?
 
+    @MainActor
     init() {
         /*
          * State diagram
@@ -120,8 +121,14 @@ class TBTimer: ObservableObject {
     }
 
     func updateTimeLeft() {
+        guard timer != nil, finishTime != nil else {
+            timeLeftString = ""
+            TBStatusItem.shared.setTitle(title: nil)
+            return
+        }
+
         timeLeftString = timerFormatter.string(from: Date(), to: finishTime)!
-        if timer != nil, showTimerInMenuBar {
+        if showTimerInMenuBar {
             TBStatusItem.shared.setTitle(title: timeLeftString)
         } else {
             TBStatusItem.shared.setTitle(title: nil)
