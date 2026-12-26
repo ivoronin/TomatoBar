@@ -75,7 +75,10 @@ class TBTimer: ObservableObject {
         timerFormatter.allowedUnits = [.minute, .second]
         timerFormatter.zeroFormattingBehavior = .pad
 
-        KeyboardShortcuts.onKeyUp(for: .startStopTimer, action: startStop)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            KeyboardShortcuts.onKeyUp(for: .startStopTimer, action: self.startStop)
+        }
         notificationCenter.setActionHandler(handler: onNotificationAction)
 
         let aem: NSAppleEventManager = NSAppleEventManager.shared()
