@@ -26,6 +26,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Select latest Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
       - name: Set version for tag
         if: github.ref_type == 'tag'
         run: echo "version=$(git describe --tags --match 'v*')" >> $GITHUB_ENV
