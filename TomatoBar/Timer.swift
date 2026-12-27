@@ -221,8 +221,11 @@ class TBTimer: ObservableObject {
         )
     }
 
-    private func onIdleStart(context _: TBStateMachine.Context) {
+    private func onIdleStart(context ctx: TBStateMachine.Context) {
         stopTimer()
+        if ctx.fromState == .rest, ctx.event == .timerFired {
+            player.playDing()
+        }
         TBStatusItem.shared.setIcon(name: .idle)
         consecutiveWorkIntervals = 0
     }
