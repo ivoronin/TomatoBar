@@ -5,6 +5,7 @@ class TBPlayer: ObservableObject {
     private var windupSound: AVAudioPlayer
     private var dingSound: AVAudioPlayer
     private var tickingSound: AVAudioPlayer
+    private var tickingRequested = false
 
     @AppStorage("windupVolume") var windupVolume: Double = 1.0 {
         didSet {
@@ -19,10 +20,14 @@ class TBPlayer: ObservableObject {
     @AppStorage("tickingVolume") var tickingVolume: Double = 1.0 {
         didSet {
             setVolume(tickingSound, tickingVolume)
+            playTickingIfNeeded()
         }
     }
 
     private func setVolume(_ sound: AVAudioPlayer, _ volume: Double) {
+        if volume <= 0, sound.isPlaying {
+            sound.stop()
+        }
         sound.setVolume(Float(volume), fadeDuration: 0)
     }
 
@@ -40,10 +45,7 @@ class TBPlayer: ObservableObject {
             fatalError("Error initializing players: \(error)")
         }
 
-        windupSound.prepareToPlay()
-        dingSound.prepareToPlay()
         tickingSound.numberOfLoops = -1
-        tickingSound.prepareToPlay()
 
         setVolume(windupSound, windupVolume)
         setVolume(dingSound, dingVolume)
@@ -51,18 +53,28 @@ class TBPlayer: ObservableObject {
     }
 
     func playWindup() {
+        guard windupVolume > 0 else { return }
         windupSound.play()
     }
 
     func playDing() {
+        guard dingVolume > 0 else { return }
         dingSound.play()
     }
 
     func startTicking() {
-        tickingSound.play()
+        tickingRequested = true
+        playTickingIfNeeded()
+    }
+
+    private func playTickingIfNeeded() {
+        if tickingRequested, tickingVolume > 0, !tickingSound.isPlaying {
+            tickingSound.play()
+        }
     }
 
     func stopTicking() {
+        tickingRequested = false
         tickingSound.stop()
     }
 }
